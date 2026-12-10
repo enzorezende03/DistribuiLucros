@@ -28,6 +28,7 @@ export type Database = {
           socio_id: string | null
           tipo: Database["public"]["Enums"]["tipo_alerta"]
         }
+        ComputedFields: never
         Insert: {
           cliente_id: string
           competencia: string
@@ -88,6 +89,7 @@ export type Database = {
           telefone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ata_registrada?: boolean
           ata_url?: string | null
@@ -134,6 +136,7 @@ export type Database = {
           status: Database["public"]["Enums"]["status_distribuicao"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cliente_id: string
           competencia: string
@@ -179,6 +182,7 @@ export type Database = {
           status_novo: Database["public"]["Enums"]["status_distribuicao"]
           usuario_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           distribuicao_id: string
@@ -224,6 +228,7 @@ export type Database = {
           valor: number
           valor_anterior: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           distribuicao_id: string
@@ -283,6 +288,7 @@ export type Database = {
           updated_at: string
           valor_total: number
         }
+        ComputedFields: never
         Insert: {
           cliente_id: string
           competencia: string
@@ -343,6 +349,7 @@ export type Database = {
           socio_destino_id: string
           socio_origem_id: string
         }
+        ComputedFields: never
         Insert: {
           cliente_destino_id: string
           created_at?: string
@@ -396,6 +403,7 @@ export type Database = {
           tipo: string
           valor: number
         }
+        ComputedFields: never
         Insert: {
           cliente_destino_id?: string | null
           cliente_id: string
@@ -466,6 +474,7 @@ export type Database = {
           mensagem: string
           titulo: string
         }
+        ComputedFields: never
         Insert: {
           cliente_id: string
           created_at?: string
@@ -509,6 +518,7 @@ export type Database = {
           id: number
           ultimo_numero: number
         }
+        ComputedFields: never
         Insert: {
           ano: number
           id?: number
@@ -535,6 +545,7 @@ export type Database = {
           tipo_pessoa: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           cliente_id: string
@@ -584,6 +595,7 @@ export type Database = {
           socio_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           alerta_id: string
           cliente_id: string
@@ -620,6 +632,7 @@ export type Database = {
           motivo_desativacao: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aprovado?: boolean
           ativo?: boolean
@@ -656,6 +669,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cliente_id?: string | null
           created_at?: string
@@ -693,10 +707,13 @@ export type Database = {
           user_id: string
         }[]
       }
-      gerar_alertas_pendente_mes: { Args: never; Returns: undefined }
-      gerar_numero_recibo: { Args: never; Returns: string }
+      gerar_alertas_pendente_mes: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      gerar_numero_recibo: { Args: Record<PropertyKey, never>; Returns: string }
       get_adesao_clientes: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           cliente_id: string
           cnpj: string
@@ -725,7 +742,7 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_cliente_owner: { Args: { _cliente_id: string }; Returns: boolean }
       recalcular_alerta_50k: {
         Args: { _cliente_id: string; _competencia: string; _socio_id: string }
