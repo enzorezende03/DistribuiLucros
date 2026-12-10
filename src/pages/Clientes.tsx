@@ -917,6 +917,51 @@ function LucrosAcumuladosSection({ clienteId, saldoAtual }: { clienteId: string;
         </div>
       </div>
 
+      {(() => {
+        const ms = movimentacoes || [];
+        const soma = (f: (m: any) => boolean) => ms.filter(f).reduce((t, m: any) => t + Number(m.valor), 0);
+        const transf = (m: any) => m.cliente_origem_id || m.cliente_destino_id;
+        const inicial = soma((m) => m.tipo === 'ENTRADA' && !m.distribuicao_id && !transf(m));
+        const recebido = soma((m) => m.tipo === 'ENTRADA' && transf(m));
+        const abatido = soma((m) => m.tipo === 'SAIDA' && m.distribuicao_id) - soma((m) => m.tipo === 'ENTRADA' && m.distribuicao_id);
+        const enviado = soma((m) => m.tipo === 'SAIDA' && transf(m));
+        const esgotado = saldoComPendentes <= 0;
+        const itens = [
+          ['Saldo inicial da ata', inicial, ''],
+          ['Recebido de outras empresas', recebido, '+'],
+          ['Usado para cobrir excedentes', abatido, '−'],
+          ['Transferido para outras empresas', enviado, '−'],
+        ] as const;
+        return (
+          <div className={`rounded-lg border p-3 space-y-2 ${esgotado ? 'border-red-300 bg-red-50 dark:bg-red-950/20' : 'border-emerald-300 bg-emerald-50 dark:bg-emerald-950/20'}`}>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge className={esgotado ? 'bg-red-600 hover:bg-red-600' : 'bg-emerald-600 hover:bg-emerald-600'}>
+                {esgotado ? 'Saldo esgotado' : 'Com saldo disponível'}
+              </Badge>
+              <span className="text-sm">
+                {esgotado
+                  ? 'Não há mais isenção: distribuições acima de R$ 50.000,00 por sócio no mês passam a ter 10% de IR.'
+                  : `Ainda restam ${formatCurrency(saldoComPendentes)} para cobrir excedentes acima de R$ 50.000,00 por sócio no mês.`}
+              </span>
+            </div>
+            {!isLoading && (
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+                {itens.map(([l, v, sinal]) => (
+                  <div key={l}>
+                    <p className="text-muted-foreground">{l}</p>
+                    <p className="font-semibold text-sm">{sinal}{formatCurrency(v)}</p>
+                  </div>
+                ))}
+                <div>
+                  <p className="text-muted-foreground">Saldo restante</p>
+                  <p className={`font-bold text-sm ${esgotado ? 'text-red-600' : 'text-emerald-600'}`}>= {formatCurrency(saldoComPendentes)}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       <Dialog open={showTransfer} onOpenChange={setShowTransfer}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
