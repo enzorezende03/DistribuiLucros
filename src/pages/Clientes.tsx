@@ -1,3 +1,4 @@
+import { useAbatimentoPendente } from '@/hooks/useAbatimentoPendente';
 import { memo, startTransition, useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useMovimentacoesLucros, useCreateMovimentacao, useTransferirSaldoLucros } from '@/hooks/useMovimentacoesLucros';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -838,6 +839,8 @@ function LucrosAcumuladosSection({ clienteId, saldoAtual }: { clienteId: string;
   const createMovimentacao = useCreateMovimentacao();
   const transferirSaldo = useTransferirSaldoLucros();
   const { data: todosClientes } = useClientes();
+  const { data: pendente = 0 } = useAbatimentoPendente(clienteId);
+  const saldoComPendentes = Math.max(Number(saldoAtual) - pendente, 0);
   const [showForm, setShowForm] = useState(false);
   const [tipo, setTipo] = useState<'ENTRADA' | 'SAIDA'>('ENTRADA');
   const [valor, setValor] = useState('');
@@ -891,8 +894,13 @@ function LucrosAcumuladosSection({ clienteId, saldoAtual }: { clienteId: string;
         </h4>
         <div className="flex items-center gap-3 flex-wrap">
           <span className="text-sm font-bold text-emerald-600">
-            Saldo: {formatCurrency(saldoAtual)}
+            Saldo: {formatCurrency(saldoComPendentes)}
           </span>
+          {pendente > 0 && (
+            <span className="text-xs text-muted-foreground">
+              inclui {formatCurrency(pendente)} de lançamentos aguardando aprovação (aprovado: {formatCurrency(saldoAtual)})
+            </span>
+          )}
           <Button
             size="sm"
             variant="outline"
