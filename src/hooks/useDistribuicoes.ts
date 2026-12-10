@@ -308,35 +308,30 @@ export function useBatchUpdateStatus() {
         REPROVADA: 'Não aprovada',
         CANCELADA: 'Cancelada',
       };
-      for (const id of ids) {
-        const { data: current } = await supabase
-          .from('distribuicoes')
-          .select('status, cliente_id')
-          .eq('id', id)
-          .single();
-
-        if (!current) continue;
-
-        await supabase
-          .from('distribuicoes')
-          .update({ status })
-          .eq('id', id);
-
-        await supabase.from('distribuicao_historico').insert({
-          distribuicao_id: id,
-          status_anterior: current.status as StatusDistribuicao,
-          status_novo: status,
-          observacao: 'Aprovação em lote',
-          usuario_id: userId,
-        });
-
-        await supabase.from('notificacoes').insert({
-          cliente_id: current.cliente_id,
-          distribuicao_id: id,
-          titulo: `Status atualizado: ${statusLabels[status] || status}`,
-          mensagem: `Sua distribuição teve o status alterado para "${statusLabels[status] || status}".`,
-        });
+      const chunks: string[][] = [];
+      for (let k = 0; k < ids.length; k += 50) chunks.push(ids.slice(k, k + 50));
+      const atuais = (await Promise.all(chunks.map(async (c) => {
+        const { data, error } = await supabase.from('distribuicoes').select('id, status, cliente_id').in('id', c);
+        if (error) throw error;
+        return data || [];
+      }))).flat().filter((d) => d.status !== status);
+      if (!atuais.length) return;
+      const alvo = atuais.map((d) => d.id);
+      for (let k = 0; k < alvo.length; k += 50) {
+        const { error } = await supabase.from('distribuicoes').update({ status }).in('id', alvo.slice(k, k + 50));
+        if (error) throw error;
       }
+      const label = statusLabels[status] || status;
+      await Promise.all([
+        supabase.from('distribuicao_historico').insert(atuais.map((d) => ({
+          distribuicao_id: d.id, status_anterior: d.status as StatusDistribuicao, status_novo: status,
+          observacao: 'Aprovação em lote', usuario_id: userId,
+        }))),
+        supabase.from('notificacoes').insert(atuais.map((d) => ({
+          cliente_id: d.cliente_id, distribuicao_id: d.id, titulo: `Status atualizado: ${label}`,
+          mensagem: `Sua distribuição teve o status alterado para "${label}".`,
+        }))),
+      ]);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['distribuicoes'] });
