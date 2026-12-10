@@ -113,10 +113,12 @@ export default function AnaliseDistribuicoesPage() {
       if (s.pj) continue;
       const acima = s.meses.filter(v => v > LIMITE).length;
       excedenteTotal += s.meses.reduce((t, v) => t + Math.max(v - LIMITE, 0), 0);
-      if (acima > 0) p.push(`${s.nome} passou de R$ 50 mil em ${acima} de ${mesesDecorridos} ${mesesDecorridos === 1 ? 'mês' : 'meses'}${temAta ? ' — excedente coberto pelos lucros acumulados da ata' : ''}.`);
+      if (acima > 0) p.push(`${s.nome} passou de R$ 50 mil em ${acima} de ${mesesDecorridos} ${mesesDecorridos === 1 ? 'mês' : 'meses'}${temAta ? (saldo > 0 ? ' — excedente coberto pelos lucros acumulados da ata' : ' — sem saldo na ata, excedente sujeito a 10% de IR') : ''}.`);
     }
     if (temAta && excedenteTotal > 0) {
-      p.push(`Excedente do ano: ${formatCurrency(excedenteTotal)} — o abatimento é efetivado após aprovação. Saldo disponível hoje: ${formatCurrency(saldo)}.`);
+      p.push(saldo > 0
+        ? `Excedente do ano: ${formatCurrency(excedenteTotal)} — o abatimento é efetivado após aprovação. Saldo disponível hoje: ${formatCurrency(saldo)}.`
+        : `Excedente do ano: ${formatCurrency(excedenteTotal)} — a empresa não tem saldo de lucros acumulados na ata (esgotado ou transferido), então esse excedente não tem isenção.`);
     }
     if (a.lista[0] && a.total > 0) {
       const pct = (a.lista[0].total / a.total) * 100;
@@ -202,12 +204,12 @@ export default function AnaliseDistribuicoesPage() {
                       <Stat icon={PiggyBank} label="Saldo disponível hoje" value={formatCurrency(saldo)} />
                       <Stat icon={TrendingUp} label={`Excedente em ${ano}`} value={formatCurrency(projecao.excedente)} hint={`${projecao.meses} meses`} />
                       <Stat icon={CalendarDays} label="Excedente médio por mês" value={formatCurrency(projecao.media)} />
-                      <Stat icon={AlertTriangle} label="Saldo previsto em dez/2028" value={formatCurrency(projecao.saldoNoLimite)} hint={projecao.saldoNoLimite > 0 ? 'Saldo remanescente perde a isenção' : 'Saldo previsto esgotado até o limite da isenção'} />
+                      <Stat icon={AlertTriangle} label="Saldo previsto em dez/2028" value={formatCurrency(projecao.saldoNoLimite)} hint={projecao.saldoNoLimite > 0 ? 'Saldo remanescente perde a isenção' : (saldo > 0 ? 'Saldo previsto esgotado até o limite da isenção' : 'Empresa sem saldo na ata')} />
                     </div>
                     <div className="space-y-1 text-sm">
                       <p>Abatido em {ano}: <strong>{formatCurrency(totalAbat)}</strong> ({mesesAbat} meses). Excedente aguardando aprovação: <strong>{formatCurrency(Math.min(pendReal, projecao.pendente))}</strong>.</p>
                       {projecao.pendente - Math.min(pendReal, projecao.pendente) > 0.009 && (
-                        <p className="text-red-600">Excedente sem cobertura da ata (saldo esgotado, sujeito a 10% de IR): <strong>{formatCurrency(projecao.pendente - Math.min(pendReal, projecao.pendente))}</strong>.</p>
+                        <p className="text-red-600">Excedente sem cobertura da ata ({saldo > 0 ? 'saldo insuficiente' : 'sem saldo na ata'}, sujeito a 10% de IR): <strong>{formatCurrency(projecao.pendente - Math.min(pendReal, projecao.pendente))}</strong>.</p>
                       )}
                       <p>Saldo após aprovação dos valores pendentes: <strong>{formatCurrency(projecao.saldoAposPendentes)}</strong> (projeção, não altera o saldo atual).</p>
                       <p>Excedente mensal necessário para zerar até dez/2028: <strong>{projecao.mensalNecessario === null ? 'Prazo encerrado' : formatCurrency(projecao.mensalNecessario)}</strong>.</p>
