@@ -57,7 +57,10 @@ export function useMovimentacoesLucros(clienteId: string | null) {
       // Sort movements chronologically by effective date (distribution date or created_at)
       const getDate = (m: MovimentacaoLucro) =>
         m.distribuicao?.data_distribuicao || m.created_at;
+      // Balance received from another company (e.g. holding) is a starting balance: list it first.
+      const recebida = (m: MovimentacaoLucro) => m.tipo === 'ENTRADA' && !!m.cliente_origem_id && !m.distribuicao_id;
       const chronological = [...movements].sort((a, b) => {
+        if (recebida(a) !== recebida(b)) return recebida(a) ? -1 : 1;
         const da = getDate(a);
         const db = getDate(b);
         if (da === db) return a.created_at.localeCompare(b.created_at);
