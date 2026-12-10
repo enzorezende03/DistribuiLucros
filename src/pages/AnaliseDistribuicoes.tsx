@@ -18,6 +18,7 @@ import { useCliente } from '@/hooks/useClientes';
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/lib/format';
 import { projetarAta } from '@/lib/projecaoAta';
+import { useAbatimentoPendente } from '@/hooks/useAbatimentoPendente';
 
 const LIMITE = 50000;
 const CORES = ['hsl(var(--primary))', 'hsl(var(--accent))', 'hsl(var(--chart-3, 38 92% 50%))', 'hsl(var(--chart-4, 280 60% 55%))', 'hsl(var(--chart-5, 0 70% 55%))', 'hsl(var(--muted-foreground))'];
@@ -33,6 +34,7 @@ export default function AnaliseDistribuicoesPage() {
   const { data: socios } = useSocios(clienteId);
   const { data: cliente } = useCliente(clienteId);
   const { data: movs } = useMovimentacoesLucros(cliente?.ata_registrada ? clienteId : null);
+  const { data: pendReal = 0 } = useAbatimentoPendente(cliente?.ata_registrada ? clienteId : null);
 
   const { data: dists, isLoading } = useQuery({
     queryKey: ['distribuicoes', 'analise', clienteId],
@@ -114,7 +116,7 @@ export default function AnaliseDistribuicoesPage() {
       if (acima > 0) p.push(`${s.nome} passou de R$ 50 mil em ${acima} de ${mesesDecorridos} ${mesesDecorridos === 1 ? 'mês' : 'meses'}${temAta ? ' — excedente coberto pelos lucros acumulados da ata' : ''}.`);
     }
     if (temAta && excedenteTotal > 0) {
-      p.push(`Excedente do ano: ${formatCurrency(excedenteTotal)} (inclui distribuições aguardando aprovação). O abatimento é efetivado após aprovação. Saldo disponível hoje: ${formatCurrency(saldo)}.`);
+      p.push(`Excedente do ano: ${formatCurrency(excedenteTotal)} — o abatimento é efetivado após aprovação. Saldo disponível hoje: ${formatCurrency(saldo)}.`);
     }
     if (a.lista[0] && a.total > 0) {
       const pct = (a.lista[0].total / a.total) * 100;
@@ -198,12 +200,15 @@ export default function AnaliseDistribuicoesPage() {
                   <CardContent className="space-y-4">
                     <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print-grid-4">
                       <Stat icon={PiggyBank} label="Saldo disponível hoje" value={formatCurrency(saldo)} />
-                      <Stat icon={TrendingUp} label={`Excedente em ${ano}`} value={formatCurrency(projecao.excedente)} hint={`${projecao.meses} meses · inclui valores aguardando aprovação`} />
+                      <Stat icon={TrendingUp} label={`Excedente em ${ano}`} value={formatCurrency(projecao.excedente)} hint={`${projecao.meses} meses`} />
                       <Stat icon={CalendarDays} label="Excedente médio por mês" value={formatCurrency(projecao.media)} />
                       <Stat icon={AlertTriangle} label="Saldo previsto em dez/2028" value={formatCurrency(projecao.saldoNoLimite)} hint={projecao.saldoNoLimite > 0 ? 'Saldo remanescente perde a isenção' : 'Saldo previsto esgotado até o limite da isenção'} />
                     </div>
                     <div className="space-y-1 text-sm">
-                      <p>Abatido em {ano}: <strong>{formatCurrency(totalAbat)}</strong> ({mesesAbat} meses). Excedente ainda aguardando aprovação: <strong>{formatCurrency(projecao.pendente)}</strong>.</p>
+                      <p>Abatido em {ano}: <strong>{formatCurrency(totalAbat)}</strong> ({mesesAbat} meses). Excedente aguardando aprovação: <strong>{formatCurrency(Math.min(pendReal, projecao.pendente))}</strong>.</p>
+                      {projecao.pendente - Math.min(pendReal, projecao.pendente) > 0.009 && (
+                        <p className="text-red-600">Excedente sem cobertura da ata (saldo esgotado, sujeito a 10% de IR): <strong>{formatCurrency(projecao.pendente - Math.min(pendReal, projecao.pendente))}</strong>.</p>
+                      )}
                       <p>Saldo após aprovação dos valores pendentes: <strong>{formatCurrency(projecao.saldoAposPendentes)}</strong> (projeção, não altera o saldo atual).</p>
                       <p>Excedente mensal necessário para zerar até dez/2028: <strong>{projecao.mensalNecessario === null ? 'Prazo encerrado' : formatCurrency(projecao.mensalNecessario)}</strong>.</p>
                       <p className="text-muted-foreground">Data de corte: {corte.toLocaleDateString('pt-BR')} · {projecao.mesesAteLimite} meses futuros até dez/2028. Projeção com a média dos {projecao.meses} meses com excedente, considerando a aprovação dos pendentes e sem novas transferências.</p>
