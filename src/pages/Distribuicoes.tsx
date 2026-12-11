@@ -848,7 +848,7 @@ export default function DistribuicoesPage() {
         isAdmin={isAdmin}
       />
 
-      <ExportDistribuicoesDialog open={isExportOpen} onOpenChange={setIsExportOpen} />
+      <ExportDistribuicoesDialog open={isExportOpen} onOpenChange={setIsExportOpen} clientes={clientes || []} defaultClienteId={selectedClienteId} />
 
       {!isAdmin && (
         <ImportDistribuicoesDialog open={isImportTelaOpen} onOpenChange={setIsImportTelaOpen} />

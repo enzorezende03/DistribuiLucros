@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import ExcelJS from 'exceljs';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -26,10 +27,16 @@ function formatMonth(month: string): string {
 interface ExportDistribuicoesDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  clientes?: { id: string; razao_social: string }[];
+  defaultClienteId?: string | null;
 }
 
-export function ExportDistribuicoesDialog({ open, onOpenChange }: ExportDistribuicoesDialogProps) {
+export function ExportDistribuicoesDialog({ open, onOpenChange, clientes = [], defaultClienteId = null }: ExportDistribuicoesDialogProps) {
   const [selectedMonths, setSelectedMonths] = useState<string[]>([]);
+  const [clienteId, setClienteId] = useState<string>(defaultClienteId || 'all');
+  useEffect(() => {
+    if (open) setClienteId(defaultClienteId || 'all');
+  }, [open, defaultClienteId]);
   const [exporting, setExporting] = useState(false);
 
   // Generate last 24 months as options, sorted chronologically (oldest first)
@@ -63,7 +70,7 @@ export function ExportDistribuicoesDialog({ open, onOpenChange }: ExportDistribu
 
     setExporting(true);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('distribuicoes')
         .select(`
           *,
@@ -72,7 +79,10 @@ export function ExportDistribuicoesDialog({ open, onOpenChange }: ExportDistribu
         `)
         .in('competencia', selectedMonths)
         .order('competencia', { ascending: false })
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(10000);
+      if (clienteId !== 'all') query = query.eq('cliente_id', clienteId);
+      const { data, error } = await query;
 
       if (error) throw error;
 
@@ -128,7 +138,9 @@ export function ExportDistribuicoesDialog({ open, onOpenChange }: ExportDistribu
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `distribuicoes_${monthsLabel}.xlsx`;
+      const empresa = clienteId === 'all' ? 'todas_empresas' : (clientes.find((c) => c.id === clienteId)?.razao_social || 'empresa')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase();
+      a.download = `distribuicoes_${empresa}_${monthsLabel}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
 
@@ -139,7 +151,7 @@ export function ExportDistribuicoesDialog({ open, onOpenChange }: ExportDistribu
     } finally {
       setExporting(false);
     }
-  }, [selectedMonths, onOpenChange]);
+  }, [selectedMonths, onOpenChange, clienteId, clientes]);
 
   const handleClose = (open: boolean) => {
     if (!open) setSelectedMonths([]);
@@ -155,11 +167,23 @@ export function ExportDistribuicoesDialog({ open, onOpenChange }: ExportDistribu
             Exportar Distribuições
           </DialogTitle>
           <DialogDescription>
-            Selecione os meses que deseja exportar para Excel.
+            Escolha a empresa e os meses que deseja exportar para Excel.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 overflow-auto space-y-3 py-2">
+          <div className="space-y-1">
+            <Label className="text-sm">Empresa</Label>
+            <Select value={clienteId} onValueChange={setClienteId}>
+              <SelectTrigger aria-label="Empresa"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas as empresas</SelectItem>
+                {clientes.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.razao_social}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="flex items-center justify-between">
             <Badge variant="outline" className="text-xs">
               {selectedMonths.length} mês(es) selecionado(s)
