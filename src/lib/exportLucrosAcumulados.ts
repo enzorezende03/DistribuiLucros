@@ -4,6 +4,7 @@ import autoTable from 'jspdf-autotable';
 import logo2m from '@/assets/logo-2m.png';
 import { formatCurrency, formatCNPJ, formatDate } from '@/lib/format';
 import type { MovimentacaoLucro } from '@/hooks/useMovimentacoesLucros';
+import { abatimentosMensais, projetarAta } from '@/lib/projecaoAta';
 
 interface ExportParams {
   razaoSocial: string;
@@ -17,27 +18,15 @@ function getMovDate(mov: MovimentacaoLucro): string {
   return mov.distribuicao?.data_distribuicao || mov.created_at;
 }
 
-function computeProjecao(movimentacoes: MovimentacaoLucro[], saldoAtual: number) {
-  const abatimentos = movimentacoes.filter((m) => m.tipo === 'SAIDA' && m.distribuicao_id);
-  if (abatimentos.length === 0 || saldoAtual <= 0) return null;
-  const porMes = new Map<string, number>();
-  abatimentos.forEach((m) => {
-    const key = m.competencia || (m.distribuicao?.data_distribuicao || m.created_at).slice(0, 7);
-    porMes.set(key, (porMes.get(key) || 0) + Number(m.valor));
-  });
-  const valores = Array.from(porMes.values());
-  const mediaMensal = valores.reduce((a, b) => a + b, 0) / valores.length;
-  if (mediaMensal <= 0) return null;
-  const mesesRestantes = saldoAtual / mediaMensal;
-  const mesesInt = Math.floor(mesesRestantes);
-  const dataEsgotamento = new Date();
-  dataEsgotamento.setMonth(dataEsgotamento.getMonth() + Math.ceil(mesesRestantes));
-  // Lei 15.270/2025: a isenção via lucros acumulados vale apenas até dez/2028
-  const limiteLei = new Date(2028, 11, 1);
-  const passaDoLimite = dataEsgotamento > limiteLei;
-  if (passaDoLimite) dataEsgotamento.setTime(limiteLei.getTime());
-  const mesAno = dataEsgotamento.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  return { mediaMensal, mesesQtd: valores.length, mesesRestantes, mesesInt, mesAno, passaDoLimite };
+export function computeProjecao(movimentacoes: MovimentacaoLucro[], saldoAtual: number) {
+  const hoje = new Date();
+  const valores = abatimentosMensais(movimentacoes, hoje.getFullYear());
+  const total = valores.reduce((a, b) => a + b, 0);
+  const corte = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
+  const p = projetarAta(saldoAtual, valores, total, corte, 0);
+  if (!p.meses || saldoAtual <= 0) return null;
+  return { mediaMensal: p.media, mesesQtd: p.meses, saldoNoLimite: p.saldoNoLimite,
+    mensalNecessario: p.mensalNecessario, corte, mesesAteLimite: p.mesesAteLimite };
 }
 
 async function loadLogoDataUrl(): Promise<string> {
@@ -108,7 +97,7 @@ export async function exportLucrosAcumuladosPDF(params: ExportParams) {
     doc.roundedRect(40, boxY, pageWidth - 80, boxH, 6, 6, 'FD');
     doc.setFontSize(10);
     doc.setTextColor(120, 90, 10);
-    doc.text('Projeção de Esgotamento do Saldo', 55, boxY + 18);
+    doc.text('Projeção do saldo até dezembro de 2028', 55, boxY + 18);
     doc.setTextColor(0);
     if (projecao) {
       doc.setFontSize(9);
@@ -120,20 +109,20 @@ export async function exportLucrosAcumuladosPDF(params: ExportParams) {
       const labelY = boxY + 36;
       const valueY = boxY + 54;
       doc.text('Média mensal de abatimento', col1, labelY);
-      doc.text('Meses estimados até esgotar', col2, labelY);
-      doc.text('Previsão de esgotamento', col3, labelY);
+      doc.text('Mensal necessário até dez/2028', col2, labelY);
+      doc.text('Saldo previsto em dez/2028', col3, labelY);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
       doc.setTextColor(180, 83, 9);
       doc.text(formatCurrency(projecao.mediaMensal), col1, valueY);
-      const mesesLabel = `${projecao.mesesInt} ${projecao.mesesInt === 1 ? 'mês' : 'meses'}${projecao.mesesRestantes - projecao.mesesInt > 0.1 ? ' aprox.' : ''}`;
+      const mesesLabel = projecao.mensalNecessario === null ? 'Prazo encerrado' : formatCurrency(projecao.mensalNecessario);
       doc.text(mesesLabel, col2, valueY);
-      doc.text(projecao.mesAno.charAt(0).toUpperCase() + projecao.mesAno.slice(1), col3, valueY);
+      doc.text(formatCurrency(projecao.saldoNoLimite), col3, valueY);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(120);
       doc.text(
-        `Baseada em ${projecao.mesesQtd} ${projecao.mesesQtd === 1 ? 'mês' : 'meses'} com excedente. A partir do esgotamento, distribuições acima de R$ 50.000/sócio no mês passarão a ter 10% de IR sobre o excedente.${projecao.passaDoLimite ? ' A isenção via lucros acumulados vale até dez/2028 (Lei 15.270/2025) — o que sobrar após essa data não terá mais a isenção.' : ''}`,
+        `Base: ${projecao.mesesQtd} meses com abatimento líquido no ano, incluindo estornos. Corte: ${formatDate(projecao.corte.toISOString())}; ${projecao.mesesAteLimite} meses futuros. Saldo remanescente perde a isenção após dez/2028. Sem novas transferências.`,
         55,
         boxY + boxH - 8,
         { maxWidth: pageWidth - 110 }
@@ -250,7 +239,7 @@ export async function exportLucrosAcumuladosExcel(params: ExportParams) {
   // Projection block (optional)
   if (incluirProjecao) {
     const projecao = computeProjecao(movimentacoes, saldoAtual);
-    ws.getCell(`A${headerRow}`).value = 'Projeção de Esgotamento do Saldo';
+    ws.getCell(`A${headerRow}`).value = 'Projeção do saldo até dezembro de 2028';
     ws.getCell(`A${headerRow}`).font = { bold: true, size: 12, color: { argb: 'FFB45309' } };
     ws.mergeCells(`A${headerRow}:F${headerRow}`);
     headerRow += 1;
@@ -261,15 +250,15 @@ export async function exportLucrosAcumuladosExcel(params: ExportParams) {
       ws.getCell(`C${headerRow}`).numFmt = '"R$" #,##0.00';
       ws.getCell(`C${headerRow}`).font = { bold: true, color: { argb: 'FFB45309' } };
       headerRow += 1;
-      ws.getCell(`A${headerRow}`).value = 'Meses estimados até esgotar:';
+      ws.getCell(`A${headerRow}`).value = 'Mensal necessário até dez/2028:';
       ws.getCell(`A${headerRow}`).font = { bold: true };
-      ws.getCell(`C${headerRow}`).value = `${projecao.mesesInt} ${projecao.mesesInt === 1 ? 'mês' : 'meses'}${projecao.mesesRestantes - projecao.mesesInt > 0.1 ? ' aprox.' : ''}`;
+      ws.getCell(`C${headerRow}`).value = projecao.mensalNecessario === null ? 'Prazo encerrado' : formatCurrency(projecao.mensalNecessario);
       headerRow += 1;
-      ws.getCell(`A${headerRow}`).value = 'Previsão de esgotamento:';
+      ws.getCell(`A${headerRow}`).value = 'Saldo previsto em dez/2028:';
       ws.getCell(`A${headerRow}`).font = { bold: true };
-      ws.getCell(`C${headerRow}`).value = projecao.mesAno.charAt(0).toUpperCase() + projecao.mesAno.slice(1);
+      ws.getCell(`C${headerRow}`).value = formatCurrency(projecao.saldoNoLimite);
       headerRow += 1;
-      ws.getCell(`A${headerRow}`).value = `Baseada em ${projecao.mesesQtd} ${projecao.mesesQtd === 1 ? 'mês' : 'meses'} com excedente. Após esgotamento: 10% de IR sobre o excedente.${projecao.passaDoLimite ? ' Isenção via lucros acumulados válida até dez/2028 (Lei 15.270/2025) — o que sobrar após essa data não terá mais a isenção.' : ''}`;
+      ws.getCell(`A${headerRow}`).value = `Base: ${projecao.mesesQtd} meses com abatimento líquido no ano, incluindo estornos. Corte: ${formatDate(projecao.corte.toISOString())}; ${projecao.mesesAteLimite} meses futuros. Saldo remanescente perde a isenção após dez/2028. Sem novas transferências.`;
       ws.getCell(`A${headerRow}`).font = { italic: true, color: { argb: 'FF666666' }, size: 9 };
       ws.mergeCells(`A${headerRow}:F${headerRow}`);
       headerRow += 1;

@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { projetarAta } from '@/lib/projecaoAta';
+import { abatimentosMensais, projetarAta } from '@/lib/projecaoAta';
 
 const excedentes = [9840.7, 0, 47557, 1557, 30558, 13500, 18229.49, 10400, 51878.56, 2500, 0, 0];
 describe('Projeção da ata da Dra. Claudia', () => {
+  it('não trata excedente sem cobertura como pendente quando não há aprovação aguardando', () => {
+    const p = projetarAta(300143.86, [4484476.6], 4419608.79, new Date(2026, 11, 31), 0);
+    expect(p.pendente).toBe(0);
+    expect(p.saldoAposPendentes).toBe(300143.86);
+  });
+  it('desconta os estornos da média mensal em vez de somar apenas as saídas', () => {
+    const meses = abatimentosMensais([
+      { tipo: 'SAIDA', valor: 8136739.89, distribuicao_id: 'recibo', competencia: '2026-06', created_at: '2026-06-01' },
+      { tipo: 'ENTRADA', valor: 3652263.29, distribuicao_id: 'recibo', competencia: '2026-06', created_at: '2026-12-11' },
+      { tipo: 'ENTRADA', valor: 4784620.46, distribuicao_id: null, competencia: null, created_at: '2026-01-01' },
+    ], 2026);
+    expect(meses[5]).toBe(4484476.6);
+    expect(meses.reduce((s, v) => s + v, 0)).toBe(4484476.6);
+  });
   it('soma R$ 186.020,75 em nove meses sem confundir com abatimentos efetivados', () => {
     const p = projetarAta(1277010.43, excedentes, 153905.75, new Date(2026, 10, 30));
     expect(p.excedente).toBe(186020.75);

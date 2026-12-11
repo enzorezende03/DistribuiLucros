@@ -33,9 +33,9 @@ export function useMovimentacoesLucros(clienteId: string | null) {
         .eq('cliente_id', clienteId);
 
       if (error) throw error;
-      const filtered = (data as MovimentacaoLucro[]).filter(
-        (mov) => !mov.distribuicao || mov.distribuicao.status !== 'CANCELADA'
-      );
+      // Ledger entries remain posted even when their source receipt is cancelled.
+      // Keep both deductions and reversals; removing either changes the balance.
+      const filtered = data as MovimentacaoLucro[];
 
       // Separate the "Saldo inicial" entry (pinned at top, no date) from the rest.
       // Transfers between companies are real movements, never "saldo inicial".

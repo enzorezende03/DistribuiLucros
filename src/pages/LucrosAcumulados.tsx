@@ -1,3 +1,4 @@
+import { useAnaliseRefresh } from '@/hooks/useAnaliseRefresh';
 import { useAbatimentoPendente } from '@/hooks/useAbatimentoPendente';
 import { useState } from 'react';
 import { SidebarLayout } from '@/components/layout/SidebarLayout';
@@ -12,11 +13,12 @@ import { formatCurrency, formatDate } from '@/lib/format';
 import { ArrowDownCircle, ArrowUpCircle, Loader2, TrendingUp, FileText, FileDown, FileSpreadsheet } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { exportLucrosAcumuladosPDF, exportLucrosAcumuladosExcel } from '@/lib/exportLucrosAcumulados';
+import { exportLucrosAcumuladosPDF, exportLucrosAcumuladosExcel, computeProjecao } from '@/lib/exportLucrosAcumulados';
 
 export default function LucrosAcumuladosPage() {
   const navigate = useNavigate();
   const { clienteId } = useAuth();
+  useAnaliseRefresh(clienteId);
   const { data: cliente, isLoading: loadingCliente } = useCliente(clienteId);
   const { data: movimentacoes, isLoading: loadingMov } = useMovimentacoesLucros(clienteId);
   const { data: pendente = 0 } = useAbatimentoPendente(clienteId);
@@ -44,7 +46,7 @@ export default function LucrosAcumuladosPage() {
       const params = {
         razaoSocial: cliente.razao_social,
         cnpj: cliente.cnpj,
-        saldoAtual: Number(cliente.saldo_lucros_acumulados),
+        saldoAtual: Math.max(Number(cliente.saldo_lucros_acumulados) - pendente, 0),
         movimentacoes: movimentacoes || [],
         incluirProjecao,
       };
@@ -127,92 +129,21 @@ export default function LucrosAcumuladosPage() {
 
         {/* Projection Card */}
         {(() => {
-          const abatimentos = (movimentacoes || []).filter(
-            (m) => m.tipo === 'SAIDA' && m.distribuicao_id
-          );
-          const saldo = Number(cliente.saldo_lucros_acumulados) || 0;
-          if (abatimentos.length === 0 || saldo <= 0) {
-            return (
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4" />
-                    Projeção de Esgotamento
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground">
-                    {saldo <= 0
-                      ? 'Saldo já esgotado. As próximas distribuições acima de R$ 50.000/sócio terão incidência de 10% de IR.'
-                      : 'Ainda não há histórico de abatimentos suficiente para projetar o esgotamento do saldo.'}
-                  </p>
-                </CardContent>
-              </Card>
-            );
-          }
-
-          // Group abatements by competencia (month) to get true monthly average
-          const porMes = new Map<string, number>();
-          abatimentos.forEach((m) => {
-            const key = m.competencia || (m.distribuicao?.data_distribuicao || m.created_at).slice(0, 7);
-            porMes.set(key, (porMes.get(key) || 0) + Number(m.valor));
-          });
-          const valores = Array.from(porMes.values());
-          const mediaMensal = valores.reduce((a, b) => a + b, 0) / valores.length;
-          const mesesRestantes = mediaMensal > 0 ? saldo / mediaMensal : 0;
-          const mesesInt = Math.floor(mesesRestantes);
-          const dataEsgotamento = new Date();
-          dataEsgotamento.setMonth(dataEsgotamento.getMonth() + Math.ceil(mesesRestantes));
-          // Lei 15.270/2025: a isenção via lucros acumulados vale apenas até dez/2028
-          const limiteLei = new Date(2028, 11, 1);
-          const passaDoLimite = dataEsgotamento > limiteLei;
-          if (passaDoLimite) dataEsgotamento.setTime(limiteLei.getTime());
-          const mesAno = dataEsgotamento.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-
+          const saldo = Math.max(Number(cliente.saldo_lucros_acumulados) - pendente, 0);
+          const p = computeProjecao(movimentacoes || [], saldo);
           return (
-            <Card className="border-amber-200 dark:border-amber-800">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4" />
-                  Projeção de Esgotamento do Saldo
-                </CardTitle>
-              </CardHeader>
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm">Projeção do saldo até dezembro de 2028</CardTitle></CardHeader>
               <CardContent className="space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Média mensal de abatimento</p>
-                    <p className="text-xl font-bold text-amber-700 dark:text-amber-400">
-                      {formatCurrency(mediaMensal)}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      baseada em {valores.length} {valores.length === 1 ? 'mês' : 'meses'} com excedente
-                    </p>
+                {p ? <>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div><p className="text-xs text-muted-foreground">Média mensal de abatimento líquido</p><p className="text-xl font-bold">{formatCurrency(p.mediaMensal)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Mensal necessário para zerar até dez/2028</p><p className="text-xl font-bold">{p.mensalNecessario === null ? 'Prazo encerrado' : formatCurrency(p.mensalNecessario)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Saldo previsto em dez/2028</p><p className="text-xl font-bold">{formatCurrency(p.saldoNoLimite)}</p></div>
                   </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Meses estimados até esgotar</p>
-                    <p className="text-xl font-bold text-amber-700 dark:text-amber-400">
-                      {mesesInt} {mesesInt === 1 ? 'mês' : 'meses'}
-                      {mesesRestantes - mesesInt > 0.1 && ' aprox.'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Previsão de esgotamento</p>
-                    <p className="text-xl font-bold text-amber-700 dark:text-amber-400 capitalize">
-                      {mesAno}
-                    </p>
-                    {passaDoLimite && (
-                      <p className="text-[11px] text-muted-foreground">
-                        limite da isenção pela lei
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <p className="text-sm text-muted-foreground border-t pt-3">
-                  A partir do esgotamento, distribuições acima de R$ 50.000,00 por sócio no mês passarão a ter incidência de <strong>10% de IR</strong> sobre o excedente.
-                  {passaDoLimite && (
-                    <> A isenção via lucros acumulados vale até <strong>dezembro de 2028</strong> (Lei 15.270/2025) — o que sobrar de saldo após essa data não terá mais a isenção.</>
-                  )}
-                </p>
+                  <p className="text-sm text-muted-foreground">Base: {p.mesesQtd} meses com abatimento líquido no ano, incluindo estornos. Data de corte: {formatDate(p.corte.toISOString())} · {p.mesesAteLimite} meses futuros. Considera os pendentes no saldo e não prevê novas transferências.</p>
+                  <p className="text-sm text-muted-foreground">O saldo remanescente após dezembro de 2028 perde a isenção; essa data não significa que o saldo necessariamente será esgotado.</p>
+                </> : <p className="text-sm text-muted-foreground">{saldo <= 0 ? 'Empresa sem saldo disponível na ata.' : 'Ainda não há abatimentos líquidos no ano suficientes para projetar o saldo.'}</p>}
               </CardContent>
             </Card>
           );

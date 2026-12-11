@@ -45,12 +45,12 @@ export default function AnaliseDistribuicoesPage() {
       if (!clienteId) return [];
       const { data, error } = await supabase
         .from('distribuicoes')
-        .select('competencia, status, itens:distribuicao_itens(socio_id, valor)')
+        .select('competencia, status, recibo_numero, valor_total, itens:distribuicao_itens(socio_id, valor)')
         .eq('cliente_id', clienteId)
         .in('status', ['ENVIADA_AO_CONTADOR', 'APROVADA'])
         .limit(5000);
       if (error) throw error;
-      return data as { competencia: string; status: string; itens: { socio_id: string; valor: number }[] }[];
+      return data as { competencia: string; status: string; recibo_numero: string; valor_total: number; itens: { socio_id: string; valor: number }[] }[];
     },
   });
 
@@ -105,6 +105,13 @@ export default function AnaliseDistribuicoesPage() {
 
   const pontos = useMemo(() => {
     const p: string[] = [];
+    for (const d of dists || []) {
+      if (!d.competencia.startsWith(ano)) continue;
+      const itensTotal = d.itens.reduce((total, i) => total + Number(i.valor), 0);
+      if (Math.abs(Number(d.valor_total) - itensTotal) > 0.009) {
+        p.push(`Conferir recibo ${d.recibo_numero}: total registrado ${formatCurrency(Number(d.valor_total))}, mas os valores por sócio somam ${formatCurrency(itensTotal)}. Esta análise considera a soma por sócio; o recibo não foi alterado.`);
+      }
+    }
     const mesesDecorridos = a.ultimoMes + 1;
     const temAta = !!cliente?.ata_registrada;
     const saldo = Number(cliente?.saldo_lucros_acumulados || 0);
@@ -132,7 +139,7 @@ export default function AnaliseDistribuicoesPage() {
     }
     if (semInfo.length) p.push(`Sem informação em: ${semInfo.join(', ')}.`);
     return p;
-  }, [a, confirmacoes, ano, cliente]);
+  }, [a, confirmacoes, ano, cliente, dists]);
 
   const pieData = a.lista.map((s, k) => ({ name: s.nome, value: s.total, fill: CORES[k % CORES.length] }));
 
@@ -194,7 +201,7 @@ export default function AnaliseDistribuicoesPage() {
               const mesesAbat = abat.filter(v => v > 0).length;
               const excedentes = Array.from({ length: 12 }, (_, i) => a.lista.reduce((total, s) => total + (s.pj ? 0 : Math.max(s.meses[i] - LIMITE, 0)), 0));
               const corte = new Date(Number(ano), a.ultimoMes + 1, 0);
-              const projecao = projetarAta(saldo, excedentes, totalAbat, corte);
+              const projecao = projetarAta(saldo, excedentes, totalAbat, corte, pendReal);
               const chartAbat = MESES.slice(0, a.ultimoMes + 1).map((mes, i) => ({ mes, v: Math.max(abat[i], 0) }));
               return (
                 <Card className="print-slide">
@@ -208,8 +215,8 @@ export default function AnaliseDistribuicoesPage() {
                     </div>
                     <div className="space-y-1 text-sm">
                       <p>Abatido em {ano}: <strong>{formatCurrency(totalAbat)}</strong> ({mesesAbat} meses). Excedente aguardando aprovação: <strong>{formatCurrency(Math.min(pendReal, projecao.pendente))}</strong>.</p>
-                      {projecao.pendente - Math.min(pendReal, projecao.pendente) > 0.009 && (
-                        <p className="text-red-600">Excedente sem cobertura da ata ({saldo > 0 ? 'saldo insuficiente' : 'sem saldo na ata'}, sujeito a 10% de IR): <strong>{formatCurrency(projecao.pendente - Math.min(pendReal, projecao.pendente))}</strong>.</p>
+                      {projecao.excedente - totalAbat - pendReal > 0.009 && (
+                        <p className="text-red-600">Excedente sem cobertura da ata ({saldo > 0 ? 'saldo insuficiente' : 'sem saldo na ata'}, sujeito a 10% de IR): <strong>{formatCurrency(projecao.excedente - totalAbat - pendReal)}</strong>.</p>
                       )}
                       <p>Saldo após aprovação dos valores pendentes: <strong>{formatCurrency(projecao.saldoAposPendentes)}</strong> (projeção, não altera o saldo atual).</p>
                       <p>Excedente mensal necessário para zerar até dez/2028: <strong>{projecao.mensalNecessario === null ? 'Prazo encerrado' : formatCurrency(projecao.mensalNecessario)}</strong>.</p>
