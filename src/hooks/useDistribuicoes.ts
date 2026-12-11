@@ -71,28 +71,30 @@ export function useDistribuicoes(clienteId?: string | null, competencia?: string
     queryFn: async () => {
       // When no specific client is selected (admin viewing all), load more rows
       // so the search box can find clients beyond the most recent 50 distributions.
-      const rowLimit = clienteId ? 5000 : 2000;
-      let query = supabase
-        .from('distribuicoes')
-        .select(`
-          *,
-          cliente:clientes(razao_social, cnpj),
-          itens:distribuicao_itens(id, socio_id, valor, editado_em, edicao_justificativa, valor_anterior, socio:socios(nome, cpf))
-        `)
-        .order('created_at', { ascending: false })
-        .limit(rowLimit);
-
-      if (clienteId) {
-        query = query.eq('cliente_id', clienteId);
+      // Without a month filter on "all clients", cap the volume; with a month
+      // filter, load every row of that month. Pages of 1000 (server max per request).
+      const rowLimit = clienteId || competencia ? 20000 : 3000;
+      const pageSize = 1000;
+      const data: any[] = [];
+      for (let from = 0; from < rowLimit; from += pageSize) {
+        let query = supabase
+          .from('distribuicoes')
+          .select(`
+            *,
+            cliente:clientes(razao_social, cnpj),
+            itens:distribuicao_itens(id, socio_id, valor, editado_em, edicao_justificativa, valor_anterior, socio:socios(nome, cpf))
+          `)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, Math.min(from + pageSize, rowLimit) - 1);
+        if (clienteId) query = query.eq('cliente_id', clienteId);
+        if (competencia) query = query.eq('competencia', competencia);
+        const { data: page, error } = await query;
+        if (error) throw error;
+        data.push(...(page ?? []));
+        if (!page || page.length < pageSize) break;
       }
 
-      if (competencia) {
-        query = query.eq('competencia', competencia);
-      }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
       return (data ?? []) as unknown as Distribuicao[];
     },
   });

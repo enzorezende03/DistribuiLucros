@@ -123,7 +123,8 @@ export default function DistribuicoesPage() {
   
   const filterClienteId = isAdmin ? selectedClienteId : clienteId;
   const { data: distribuicoes, isLoading } = useDistribuicoes(
-    filterClienteId
+    filterClienteId,
+    isAdmin && !filterClienteId ? selectedCompetencia || undefined : undefined
   );
   const { data: confirmacoes } = useConfirmacoes(filterClienteId);
   const { data: confirmacoesNaoHouve } = useConfirmacoesNaoHouve();
@@ -155,7 +156,14 @@ export default function DistribuicoesPage() {
   }, [setSelectedCompetenciaParam]);
 
   // Build unique competencias from data for month filter
-  const competencias = Array.from(new Set(distribuicoes?.map(d => d.competencia) || [])).sort().reverse();
+  const competencias = Array.from(new Set([
+    ...(distribuicoes?.map(d => d.competencia) || []),
+    ...Array.from({ length: 36 }, (_, i) => {
+      const dt = new Date(); dt.setDate(1); dt.setMonth(dt.getMonth() - i);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    }),
+    ...(selectedCompetencia ? [selectedCompetencia] : []),
+  ])).sort().reverse();
 
   // Build unique socios list for admin (from all distributions when no client selected)
   const allSociosFromDist = (() => {
