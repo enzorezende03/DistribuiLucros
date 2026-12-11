@@ -124,6 +124,33 @@ export type Database = {
         }
         Relationships: []
       }
+      competencias_ata: {
+        Row: {
+          cliente_id: string
+          competencia: string
+          ir_nao_coberta: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          cliente_id: string
+          competencia: string
+          ir_nao_coberta?: boolean
+        }
+        Update: {
+          cliente_id?: string
+          competencia?: string
+          ir_nao_coberta?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "competencias_ata_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       confirmacoes_mes: {
         Row: {
           cliente_id: string
@@ -744,6 +771,14 @@ export type Database = {
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_cliente_owner: { Args: { _cliente_id: string }; Returns: boolean }
+      recalcular_abatimentos_ata: {
+        Args: { _cliente_id: string }
+        Returns: Json
+      }
+      recalcular_abatimentos_ata_interno: {
+        Args: { _cliente_id: string }
+        Returns: Json
+      }
       recalcular_alerta_50k: {
         Args: { _cliente_id: string; _competencia: string; _socio_id: string }
         Returns: undefined

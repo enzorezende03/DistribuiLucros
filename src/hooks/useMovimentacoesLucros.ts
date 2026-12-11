@@ -27,12 +27,16 @@ export function useMovimentacoesLucros(clienteId: string | null) {
     queryKey: ['movimentacoes_lucros', clienteId],
     queryFn: async () => {
       if (!clienteId) return [];
-      const { data, error } = await supabase
-        .from('movimentacoes_lucros')
-        .select('*, distribuicao:distribuicoes(status, data_distribuicao)')
-        .eq('cliente_id', clienteId);
-
-      if (error) throw error;
+      const data: MovimentacaoLucro[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: page, error } = await supabase
+          .from('movimentacoes_lucros')
+          .select('*, distribuicao:distribuicoes(status, data_distribuicao)')
+          .eq('cliente_id', clienteId).order('id').range(offset, offset + 999);
+        if (error) throw error;
+        data.push(...page as MovimentacaoLucro[]);
+        if (page.length < 1000) break;
+      }
       // Ledger entries remain posted even when their source receipt is cancelled.
       // Keep both deductions and reversals; removing either changes the balance.
       const filtered = data as MovimentacaoLucro[];
@@ -41,6 +45,7 @@ export function useMovimentacoesLucros(clienteId: string | null) {
       // Transfers between companies are real movements, never "saldo inicial".
       const isSaldoInicial = (m: MovimentacaoLucro) =>
         !m.distribuicao_id &&
+        !m.competencia &&
         m.tipo === 'ENTRADA' &&
         !m.cliente_origem_id &&
         !m.cliente_destino_id;

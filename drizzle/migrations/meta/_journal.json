@@ -57,6 +57,13 @@
       "when": 1794834537076,
       "tag": "0007_reconciliar_ata_apos_cadastro_saldo",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797011507848,
+      "tag": "0008_recalculo_abatimentos_ata_por_competencia",
+      "breakpoints": true
     }
   ]
 }

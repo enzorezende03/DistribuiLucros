@@ -18,7 +18,7 @@ import { useCliente } from '@/hooks/useClientes';
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/lib/format';
 import { projetarAta } from '@/lib/projecaoAta';
-import { useAbatimentoPendente } from '@/hooks/useAbatimentoPendente';
+import { ControleRecalculoAta } from '@/components/ControleRecalculoAta';
 
 const LIMITE = 50000;
 const CORES = ['hsl(var(--primary))', 'hsl(var(--accent))', 'hsl(var(--chart-3, 38 92% 50%))', 'hsl(var(--chart-4, 280 60% 55%))', 'hsl(var(--chart-5, 0 70% 55%))', 'hsl(var(--muted-foreground))'];
@@ -34,7 +34,7 @@ export default function AnaliseDistribuicoesPage() {
   const { data: socios } = useSocios(clienteId);
   const { data: cliente } = useCliente(clienteId);
   const { data: movs } = useMovimentacoesLucros(cliente?.ata_registrada ? clienteId : null);
-  const { data: pendReal = 0 } = useAbatimentoPendente(cliente?.ata_registrada ? clienteId : null);
+  const pendReal = 0;
 
   const { data: dists, isLoading } = useQuery({
     queryKey: ['distribuicoes', 'analise', clienteId],
@@ -47,7 +47,7 @@ export default function AnaliseDistribuicoesPage() {
         .from('distribuicoes')
         .select('competencia, status, recibo_numero, valor_total, itens:distribuicao_itens(socio_id, valor)')
         .eq('cliente_id', clienteId)
-        .in('status', ['ENVIADA_AO_CONTADOR', 'APROVADA'])
+        .neq('status', 'CANCELADA')
         .limit(5000);
       if (error) throw error;
       return data as { competencia: string; status: string; recibo_numero: string; valor_total: number; itens: { socio_id: string; valor: number }[] }[];
@@ -193,7 +193,7 @@ export default function AnaliseDistribuicoesPage() {
                 const comp = m.competencia || (m.distribuicao?.data_distribuicao || m.created_at).slice(0, 7);
                 if (!comp.startsWith(ano)) continue;
                 const idx = Number(comp.slice(5, 7)) - 1;
-                if (m.distribuicao_id) abat[idx] += m.tipo === 'SAIDA' ? Number(m.valor) : -Number(m.valor);
+                if ((m.distribuicao_id || m.competencia) && !m.cliente_origem_id && !m.cliente_destino_id) abat[idx] += m.tipo === 'SAIDA' ? Number(m.valor) : -Number(m.valor);
                 else if (m.cliente_origem_id) recebido += Number(m.valor);
                 else if (m.cliente_destino_id) enviado += Number(m.valor);
               }
@@ -207,6 +207,7 @@ export default function AnaliseDistribuicoesPage() {
                 <Card className="print-slide">
                   <CardHeader><CardTitle className="text-base flex items-center gap-2"><PiggyBank className="h-4 w-4" /> Lucros acumulados da ata</CardTitle></CardHeader>
                   <CardContent className="space-y-4">
+                    <ControleRecalculoAta clienteId={clienteId} saldo={saldo} movimentos={movs} />
                     <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print-grid-4">
                       <Stat icon={PiggyBank} label="Saldo disponível hoje" value={formatCurrency(saldo)} />
                       <Stat icon={TrendingUp} label={`Excedente em ${ano}`} value={formatCurrency(projecao.excedente)} hint={`${projecao.meses} meses`} />
@@ -214,13 +215,13 @@ export default function AnaliseDistribuicoesPage() {
                       <Stat icon={AlertTriangle} label="Saldo previsto em dez/2028" value={formatCurrency(projecao.saldoNoLimite)} hint={projecao.saldoNoLimite > 0 ? 'Saldo remanescente perde a isenção' : (saldo > 0 ? 'Saldo previsto esgotado até o limite da isenção' : 'Empresa sem saldo na ata')} />
                     </div>
                     <div className="space-y-1 text-sm">
-                      <p>Abatido em {ano}: <strong>{formatCurrency(totalAbat)}</strong> ({mesesAbat} meses). Excedente aguardando aprovação: <strong>{formatCurrency(Math.min(pendReal, projecao.pendente))}</strong>.</p>
+                      <p>Abatido em {ano}: <strong>{formatCurrency(totalAbat)}</strong> ({mesesAbat} meses). Abatimento adicional aguardando aprovação: <strong>{formatCurrency(Math.min(pendReal, projecao.pendente))}</strong>.</p>
                       {projecao.excedente - totalAbat - pendReal > 0.009 && (
                         <p className="text-red-600">Excedente sem cobertura da ata ({saldo > 0 ? 'saldo insuficiente' : 'sem saldo na ata'}, sujeito a 10% de IR): <strong>{formatCurrency(projecao.excedente - totalAbat - pendReal)}</strong>.</p>
                       )}
-                      <p>Saldo após aprovação dos valores pendentes: <strong>{formatCurrency(projecao.saldoAposPendentes)}</strong> (projeção, não altera o saldo atual).</p>
+                      <p>Saldo registrado na ata: <strong>{formatCurrency(projecao.saldoAposPendentes)}</strong> (inclui o recálculo dos lançamentos não cancelados).</p>
                       <p>Excedente mensal necessário para zerar até dez/2028: <strong>{projecao.mensalNecessario === null ? 'Prazo encerrado' : formatCurrency(projecao.mensalNecessario)}</strong>.</p>
-                      <p className="text-muted-foreground">Data de corte: {corte.toLocaleDateString('pt-BR')} · {projecao.mesesAteLimite} meses futuros até dez/2028. Projeção com a média dos {projecao.meses} meses com excedente, considerando a aprovação dos pendentes e sem novas transferências.</p>
+                      <p className="text-muted-foreground">Data de corte: {corte.toLocaleDateString('pt-BR')} · {projecao.mesesAteLimite} meses futuros até dez/2028. Projeção com a média dos {projecao.meses} meses com excedente, considerando os lançamentos não cancelados e sem novas transferências.</p>
                     </div>
                     {(recebido > 0 || enviado > 0) && (
                       <p className="text-sm text-muted-foreground">Transferências em {ano}: {recebido > 0 && <>recebido {formatCurrency(recebido)}</>}{recebido > 0 && enviado > 0 && ' · '}{enviado > 0 && <>enviado {formatCurrency(enviado)}</>}</p>

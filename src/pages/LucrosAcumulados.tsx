@@ -1,5 +1,5 @@
 import { useAnaliseRefresh } from '@/hooks/useAnaliseRefresh';
-import { useAbatimentoPendente } from '@/hooks/useAbatimentoPendente';
+import { ControleRecalculoAta } from '@/components/ControleRecalculoAta';
 import { useState } from 'react';
 import { SidebarLayout } from '@/components/layout/SidebarLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,7 +21,6 @@ export default function LucrosAcumuladosPage() {
   useAnaliseRefresh(clienteId);
   const { data: cliente, isLoading: loadingCliente } = useCliente(clienteId);
   const { data: movimentacoes, isLoading: loadingMov } = useMovimentacoesLucros(clienteId);
-  const { data: pendente = 0 } = useAbatimentoPendente(clienteId);
   const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null);
   const [incluirProjecao, setIncluirProjecao] = useState(true);
 
@@ -46,7 +45,7 @@ export default function LucrosAcumuladosPage() {
       const params = {
         razaoSocial: cliente.razao_social,
         cnpj: cliente.cnpj,
-        saldoAtual: Math.max(Number(cliente.saldo_lucros_acumulados) - pendente, 0),
+        saldoAtual: Number(cliente.saldo_lucros_acumulados),
         movimentacoes: movimentacoes || [],
         incluirProjecao,
       };
@@ -114,22 +113,18 @@ export default function LucrosAcumuladosPage() {
           </CardHeader>
           <CardContent>
             <p className="text-3xl md:text-4xl font-bold text-emerald-600 dark:text-emerald-400">
-              {formatCurrency(Math.max(Number(cliente.saldo_lucros_acumulados) - pendente, 0))}
+              {formatCurrency(Number(cliente.saldo_lucros_acumulados))}
             </p>
-            {pendente > 0 && (
-              <p className="text-xs text-muted-foreground mt-1">
-                Já considera {formatCurrency(pendente)} de lançamentos aguardando aprovação do contador.
-              </p>
-            )}
+            <ControleRecalculoAta clienteId={clienteId} saldo={Number(cliente.saldo_lucros_acumulados)} movimentos={movimentacoes} />
             <p className="text-sm text-muted-foreground mt-2">
-              Este saldo é abatido automaticamente quando distribuições aprovadas possuem valores acima de R$ 50.000,00 por sócio no mês (parte sujeita a IR).
+              Este saldo é abatido automaticamente quando distribuições não canceladas possuem valores acima de R$ 50.000,00 por sócio no mês (parte sujeita a IR).
             </p>
           </CardContent>
         </Card>
 
         {/* Projection Card */}
         {(() => {
-          const saldo = Math.max(Number(cliente.saldo_lucros_acumulados) - pendente, 0);
+          const saldo = Number(cliente.saldo_lucros_acumulados);
           const p = computeProjecao(movimentacoes || [], saldo);
           return (
             <Card>

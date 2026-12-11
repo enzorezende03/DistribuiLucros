@@ -1,4 +1,4 @@
-import { useAbatimentoPendente } from '@/hooks/useAbatimentoPendente';
+import { ControleRecalculoAta } from '@/components/ControleRecalculoAta';
 import { memo, startTransition, useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useMovimentacoesLucros, useCreateMovimentacao, useTransferirSaldoLucros } from '@/hooks/useMovimentacoesLucros';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -839,8 +839,7 @@ function LucrosAcumuladosSection({ clienteId, saldoAtual }: { clienteId: string;
   const createMovimentacao = useCreateMovimentacao();
   const transferirSaldo = useTransferirSaldoLucros();
   const { data: todosClientes } = useClientes();
-  const { data: pendente = 0 } = useAbatimentoPendente(clienteId);
-  const saldoComPendentes = Math.max(Number(saldoAtual) - pendente, 0);
+  const saldoComPendentes = Number(saldoAtual);
   const [showForm, setShowForm] = useState(false);
   const [tipo, setTipo] = useState<'ENTRADA' | 'SAIDA'>('ENTRADA');
   const [valor, setValor] = useState('');
@@ -896,11 +895,6 @@ function LucrosAcumuladosSection({ clienteId, saldoAtual }: { clienteId: string;
           <span className="text-sm font-bold text-emerald-600">
             Saldo: {formatCurrency(saldoComPendentes)}
           </span>
-          {pendente > 0 && (
-            <span className="text-xs text-muted-foreground">
-              inclui {formatCurrency(pendente)} de lançamentos aguardando aprovação (aprovado: {formatCurrency(saldoAtual)})
-            </span>
-          )}
           <Button
             size="sm"
             variant="outline"
@@ -917,13 +911,15 @@ function LucrosAcumuladosSection({ clienteId, saldoAtual }: { clienteId: string;
         </div>
       </div>
 
+      <ControleRecalculoAta clienteId={clienteId} saldo={Number(saldoAtual)} movimentos={movimentacoes} />
+
       {(() => {
         const ms = movimentacoes || [];
         const soma = (f: (m: any) => boolean) => ms.filter(f).reduce((t, m: any) => t + Number(m.valor), 0);
         const transf = (m: any) => m.cliente_origem_id || m.cliente_destino_id;
-        const inicial = soma((m) => m.tipo === 'ENTRADA' && !m.distribuicao_id && !transf(m));
+        const inicial = soma((m) => m.tipo === 'ENTRADA' && !m.distribuicao_id && !m.competencia && !transf(m));
         const recebido = soma((m) => m.tipo === 'ENTRADA' && transf(m));
-        const abatido = soma((m) => m.tipo === 'SAIDA' && m.distribuicao_id) - soma((m) => m.tipo === 'ENTRADA' && m.distribuicao_id);
+        const abatido = soma((m) => m.tipo === 'SAIDA' && (m.distribuicao_id || m.competencia) && !transf(m)) - soma((m) => m.tipo === 'ENTRADA' && (m.distribuicao_id || m.competencia) && !transf(m));
         const enviado = soma((m) => m.tipo === 'SAIDA' && transf(m));
         const esgotado = saldoComPendentes <= 0;
         const itens = [
@@ -1251,12 +1247,12 @@ function ClienteFormDialog({ open, onOpenChange, cliente }: ClienteFormDialogPro
         try {
           const { data: movs, error: movsError } = await supabase
             .from('movimentacoes_lucros')
-            .select('valor, tipo, distribuicao_id, cliente_origem_id, cliente_destino_id, distribuicao:distribuicoes(status)')
+            .select('valor, tipo, competencia, distribuicao_id, cliente_origem_id, cliente_destino_id, distribuicao:distribuicoes(status)')
             .eq('cliente_id', cliente.id);
           if (movsError) throw movsError;
           const rows = (movs || []) as any[];
           const variacao = rows.reduce((total: number, mov: any) => {
-            if (!mov.distribuicao_id && !mov.cliente_origem_id && !mov.cliente_destino_id) return total;
+            if (!mov.distribuicao_id && !mov.competencia && !mov.cliente_origem_id && !mov.cliente_destino_id) return total;
             return total + (mov.tipo === 'ENTRADA' ? Number(mov.valor) : -Number(mov.valor));
           }, 0);
           saldoInicial = Math.max((Number(cliente.saldo_lucros_acumulados) || 0) - variacao, 0);
@@ -1348,22 +1344,13 @@ function ClienteFormDialog({ open, onOpenChange, cliente }: ClienteFormDialogPro
         try {
           const { data: movs, error: movsError } = await supabase
             .from('movimentacoes_lucros')
-            .select('valor, tipo, distribuicao_id, cliente_origem_id, cliente_destino_id, distribuicao:distribuicoes(status)')
+            .select('valor, tipo, competencia, distribuicao_id, cliente_origem_id, cliente_destino_id, distribuicao:distribuicoes(status)')
             .eq('cliente_id', cliente.id);
           if (movsError) throw movsError;
           const rows = (movs || []) as any[];
 
-          // Remove only the previous manual "Saldo inicial" row (never transfers/abatements)
-          const { error: deleteError } = await supabase
-            .from('movimentacoes_lucros')
-            .delete()
-            .eq('cliente_id', cliente.id)
-            .is('distribuicao_id', null)
-            .is('cliente_origem_id', null)
-            .is('cliente_destino_id', null);
-          if (deleteError) throw deleteError;
-
-          if (newSaldoInicial > 0) {
+          // Preserve previous initial balances and all adjustments; the latest initial entry is authoritative.
+          if (newSaldoInicial >= 0) {
             const { error: insertError } = await supabase.from('movimentacoes_lucros').insert({
               cliente_id: cliente.id,
               tipo: 'ENTRADA',

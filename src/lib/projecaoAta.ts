@@ -15,10 +15,10 @@ export function projetarAta(saldo: number, excedentes: number[], abatido: number
 }
 
 // Net monthly ledger deductions, including reversals tied to cancelled receipts.
-export function abatimentosMensais(movimentos: { tipo: string; valor: number; distribuicao_id: string | null; competencia: string | null; created_at: string; distribuicao?: { data_distribuicao: string | null } | null }[], ano: number) {
+export function abatimentosMensais(movimentos: { tipo: string; valor: number; distribuicao_id: string | null; competencia: string | null; created_at: string; cliente_origem_id?: string | null; cliente_destino_id?: string | null; distribuicao?: { data_distribuicao: string | null } | null }[], ano: number) {
   const meses = Array<number>(12).fill(0);
   for (const m of movimentos) {
-    if (!m.distribuicao_id) continue;
+    if ((!m.distribuicao_id && !m.competencia) || m.cliente_origem_id || m.cliente_destino_id) continue;
     const comp = m.competencia || (m.distribuicao?.data_distribuicao || m.created_at).slice(0, 7);
     if (!comp.startsWith(`${ano}-`)) continue;
     const idx = Number(comp.slice(5, 7)) - 1;
