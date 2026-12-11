@@ -179,13 +179,12 @@ export default function DistribuicoesPage() {
     return Array.from(map.entries()).map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome));
   })();
 
-  let filteredDistribuicoes = distribuicoes;
-  if (selectedStatus) {
-    filteredDistribuicoes = filteredDistribuicoes?.filter((d) => d.status === selectedStatus);
-  }
-  if (selectedCompetencia) {
-    filteredDistribuicoes = filteredDistribuicoes?.filter((d) => d.competencia === selectedCompetencia);
-  }
+  const filteredDistribuicoes = useMemo(() => {
+    let list = distribuicoes;
+    if (selectedStatus) list = list?.filter((d) => d.status === selectedStatus);
+    if (selectedCompetencia) list = list?.filter((d) => d.competencia === selectedCompetencia);
+    return list;
+  }, [distribuicoes, selectedStatus, selectedCompetencia]);
 
   // Unified row model: normal distribution items + "não houve" declarations
   type BaseRow = {
@@ -221,6 +220,7 @@ export default function DistribuicoesPage() {
   };
   type RowUnion = DistRow | NaoHouveRow;
 
+  const visibleRows: RowUnion[] = useMemo(() => {
   const distRows: DistRow[] = (filteredDistribuicoes || []).flatMap((d) => {
     const itens = d.itens && d.itens.length > 0 ? d.itens : [null];
     const multi = (d.itens?.length || 0) > 1;
@@ -270,14 +270,14 @@ export default function DistribuicoesPage() {
       observacao: c.observacao,
     }));
 
-  let visibleRows: RowUnion[] = [...distRows, ...naoHouveRows];
+  let rows: RowUnion[] = [...distRows, ...naoHouveRows];
   if (selectedSocioId) {
-    visibleRows = visibleRows.filter((r) => r.kind === 'dist' && (r as DistRow).item?.socio_id === selectedSocioId);
+    rows = rows.filter((r) => r.kind === 'dist' && (r as DistRow).item?.socio_id === selectedSocioId);
   }
   if (search) {
     const s = search.toLowerCase();
     const sDigits = s.replace(/\D/g, '');
-    visibleRows = visibleRows.filter((r) => {
+    rows = rows.filter((r) => {
       if (r.kind === 'dist') {
         const dr = r as DistRow;
         return (
@@ -297,7 +297,9 @@ export default function DistribuicoesPage() {
     });
   }
   // Sort by data_ref desc so newest are on top
-  visibleRows.sort((a, b) => (b.data_ref || '').localeCompare(a.data_ref || ''));
+  rows.sort((a, b) => (b.data_ref || '').localeCompare(a.data_ref || ''));
+    return rows;
+  }, [filteredDistribuicoes, isAdmin, confirmacoesNaoHouve, confirmacoes, filterClienteId, selectedCompetencia, selectedStatus, selectedSocioId, search]);
 
   const totalPeriodo = visibleRows
     .filter((r) => r.kind === 'dist' && r.status !== 'CANCELADA')
