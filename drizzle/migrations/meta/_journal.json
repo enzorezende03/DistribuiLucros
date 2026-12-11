@@ -64,6 +64,13 @@
       "when": 1797011507848,
       "tag": "0008_recalculo_abatimentos_ata_por_competencia",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797011981579,
+      "tag": "0009_cobertura_integral_ata_por_socio",
+      "breakpoints": true
     }
   ]
 }

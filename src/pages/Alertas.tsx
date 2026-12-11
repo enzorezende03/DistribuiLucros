@@ -427,6 +427,9 @@ export default function AlertasPage() {
 function ResolucaoBadge({ alerta }: { alerta: Alerta }) {
   const { t } = useLanguage();
   
+  if (alerta.resolucao_tipo === 'COBERTO_ATA') {
+    return <Badge variant="outline" className="bg-success/10 text-success border-success/20" title={alerta.resolucao_justificativa || ''}>Coberto por saldo da ata</Badge>;
+  }
   if (alerta.resolucao_tipo === 'GERAR_GUIA_IR') {
     return (
       <Badge variant="outline" className="bg-info/10 text-info border-info/20 gap-1">

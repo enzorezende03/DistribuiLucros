@@ -35,6 +35,15 @@ export default function AnaliseDistribuicoesPage() {
   const { data: cliente } = useCliente(clienteId);
   const { data: movs } = useMovimentacoesLucros(cliente?.ata_registrada ? clienteId : null);
   const pendReal = 0;
+  const { data: coberturas = [] } = useQuery({
+    queryKey: ['movimentacoes_lucros', 'coberturas_socios', clienteId],
+    enabled: !!clienteId && !!cliente?.ata_registrada,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('coberturas_ata_socios').select('socio_id, competencia, coberta').eq('cliente_id', clienteId!);
+      if (error) throw error;
+      return data;
+    },
+  });
 
   const { data: dists, isLoading } = useQuery({
     queryKey: ['distribuicoes', 'analise', clienteId],
@@ -120,12 +129,15 @@ export default function AnaliseDistribuicoesPage() {
       if (s.pj) continue;
       const acima = s.meses.filter(v => v > LIMITE).length;
       excedenteTotal += s.meses.reduce((t, v) => t + Math.max(v - LIMITE, 0), 0);
-      if (acima > 0) p.push(`${s.nome} passou de R$ 50 mil em ${acima} de ${mesesDecorridos} ${mesesDecorridos === 1 ? 'mês' : 'meses'}${temAta ? (saldo > 0 ? ' — excedente coberto pelos lucros acumulados da ata' : ' — sem saldo na ata, excedente sujeito a 10% de IR') : ''}.`);
+      if (acima > 0) {
+        const cobertos = s.meses.filter((v, i) => v > LIMITE && coberturas.some(c => c.socio_id === s.id && c.competencia === `${ano}-${String(i + 1).padStart(2, '0')}` && c.coberta)).length;
+        p.push(`${s.nome} passou de R$ 50 mil em ${acima} de ${mesesDecorridos} ${mesesDecorridos === 1 ? 'mês' : 'meses'}${temAta ? ` — ${cobertos} com cobertura integral registrada; ${acima - cobertos} sem cobertura registrada (conferir escolha da ata e Tarefas IR)` : ''}.`);
+      }
     }
     if (temAta && excedenteTotal > 0) {
       p.push(saldo > 0
-        ? `Excedente do ano: ${formatCurrency(excedenteTotal)} — o abatimento é efetivado após aprovação. Saldo disponível hoje: ${formatCurrency(saldo)}.`
-        : `Excedente do ano: ${formatCurrency(excedenteTotal)} — a empresa não tem saldo de lucros acumulados na ata (esgotado ou transferido), então esse excedente não tem isenção.`);
+        ? `Excedente do ano: ${formatCurrency(excedenteTotal)} — a cobertura é integral por sócio e mês, conforme a escolha registrada. Saldo disponível hoje: ${formatCurrency(saldo)}.`
+        : `Excedente do ano: ${formatCurrency(excedenteTotal)} — a empresa não tem saldo de lucros acumulados na ata (esgotado ou transferido), confira as coberturas já registradas e as tarefas de IR para os excedentes não cobertos.`);
     }
     if (a.lista[0] && a.total > 0) {
       const pct = (a.lista[0].total / a.total) * 100;
@@ -139,7 +151,7 @@ export default function AnaliseDistribuicoesPage() {
     }
     if (semInfo.length) p.push(`Sem informação em: ${semInfo.join(', ')}.`);
     return p;
-  }, [a, confirmacoes, ano, cliente, dists]);
+  }, [a, confirmacoes, ano, cliente, dists, coberturas]);
 
   const pieData = a.lista.map((s, k) => ({ name: s.nome, value: s.total, fill: CORES[k % CORES.length] }));
 

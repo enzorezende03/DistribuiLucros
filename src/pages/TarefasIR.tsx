@@ -15,7 +15,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
 import { useTarefasIR, useAtualizarTarefaIR, type TarefaIR, type StatusTarefa } from '@/hooks/useTarefasIR';
-import { formatDate, formatCompetencia } from '@/lib/format';
+import { encargosIR } from '@/lib/coberturaAta';
+import { formatDate, formatCompetencia, formatCurrency } from '@/lib/format';
 import { Loader2, CheckCircle2, Clock, FileText, PlayCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -47,8 +48,8 @@ export default function TarefasIRPage() {
   const { data: tarefas, isLoading, isError, error } = useTarefasIR(activeFilter);
   const atualizarTarefa = useAtualizarTarefaIR();
 
-  const pendentes = tarefas?.filter(t => t.status === 'PENDENTE').length || 0;
-  const emAndamento = tarefas?.filter(t => t.status === 'EM_ANDAMENTO').length || 0;
+  const pendentes = tarefas?.filter(t => t.status === 'PENDENTE' && !t.dispensada_cobertura).length || 0;
+  const emAndamento = tarefas?.filter(t => t.status === 'EM_ANDAMENTO' && !t.dispensada_cobertura).length || 0;
 
   const handleUpdateStatus = async (tarefa: TarefaIR, newStatus: StatusTarefa) => {
     if (newStatus === 'CONCLUIDA') {
@@ -157,7 +158,7 @@ export default function TarefasIRPage() {
                     return (
                       <div key={tarefa.id} className="rounded-lg border p-4 space-y-3">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <Badge variant="outline" className={cn('gap-1', config.className)}>
+                          <Badge variant="outline" className={cn('gap-1 whitespace-nowrap', config.className)}>
                             {config.icon} {config.label}
                           </Badge>
                           <span className="text-xs text-muted-foreground">{formatCompetencia(tarefa.competencia)}</span>
@@ -166,17 +167,18 @@ export default function TarefasIRPage() {
                           <p className="font-medium text-sm">{tarefa.cliente?.razao_social}</p>
                           {tarefa.socio?.nome && <p className="text-xs text-muted-foreground">{tarefa.socio.nome}</p>}
                         </div>
+                        <ResumoEncargosIR tarefa={tarefa} />
                         {tarefa.descricao && <p className="text-xs text-muted-foreground">{tarefa.descricao}</p>}
                         {tarefa.observacao && (
                           <p className="text-xs text-muted-foreground italic border-l-2 border-muted pl-2">{tarefa.observacao}</p>
                         )}
                         <div className="flex gap-2">
-                          {tarefa.status === 'PENDENTE' && (
+                          {!tarefa.dispensada_cobertura && tarefa.status === 'PENDENTE' && (
                             <Button size="sm" variant="outline" className="flex-1 gap-1" onClick={() => handleUpdateStatus(tarefa, 'EM_ANDAMENTO')} disabled={atualizarTarefa.isPending}>
                               <PlayCircle className="h-4 w-4" /> Iniciar
                             </Button>
                           )}
-                          {(tarefa.status === 'PENDENTE' || tarefa.status === 'EM_ANDAMENTO') && (
+                          {!tarefa.dispensada_cobertura && (tarefa.status === 'PENDENTE' || tarefa.status === 'EM_ANDAMENTO') && (
                             <Button size="sm" className="flex-1 gap-1" onClick={() => handleUpdateStatus(tarefa, 'CONCLUIDA')} disabled={atualizarTarefa.isPending}>
                               <CheckCircle2 className="h-4 w-4" /> Concluir
                             </Button>
@@ -188,8 +190,8 @@ export default function TarefasIRPage() {
                 </div>
 
                 {/* Desktop */}
-                <div className="rounded-md border hidden sm:block">
-                  <Table>
+                <div className="rounded-md border hidden sm:block overflow-x-auto">
+                  <Table className="min-w-[1250px] [&_th]:whitespace-nowrap">
                     <TableHeader>
                       <TableRow>
                         <TableHead>Status</TableHead>
@@ -198,6 +200,7 @@ export default function TarefasIRPage() {
                         <TableHead>Competência</TableHead>
                         <TableHead className="hidden md:table-cell">Descrição</TableHead>
                         <TableHead className="hidden md:table-cell">Criada em</TableHead>
+                        <TableHead>IR e vencimento</TableHead>
                         <TableHead>Ações</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -207,23 +210,24 @@ export default function TarefasIRPage() {
                         return (
                           <TableRow key={tarefa.id}>
                             <TableCell>
-                              <Badge variant="outline" className={cn('gap-1', config.className)}>
+                              <Badge variant="outline" className={cn('gap-1 whitespace-nowrap', config.className)}>
                                 {config.icon} {config.label}
                               </Badge>
                             </TableCell>
-                            <TableCell className="font-medium">{tarefa.cliente?.razao_social}</TableCell>
-                            <TableCell className="hidden md:table-cell">{tarefa.socio?.nome || '-'}</TableCell>
+                            <TableCell className="font-medium min-w-[180px]">{tarefa.cliente?.razao_social}</TableCell>
+                            <TableCell className="hidden md:table-cell min-w-[120px]">{tarefa.socio?.nome || '-'}</TableCell>
                             <TableCell>{formatCompetencia(tarefa.competencia)}</TableCell>
                             <TableCell className="max-w-[250px] truncate hidden md:table-cell">{tarefa.descricao || '-'}</TableCell>
-                            <TableCell className="text-sm text-muted-foreground hidden md:table-cell">{formatDate(tarefa.created_at)}</TableCell>
+                            <TableCell className="text-sm text-muted-foreground hidden md:table-cell whitespace-nowrap">{formatDate(tarefa.created_at)}</TableCell>
+                            <TableCell><ResumoEncargosIR tarefa={tarefa} /></TableCell>
                             <TableCell>
                               <div className="flex gap-1">
-                                {tarefa.status === 'PENDENTE' && (
+                                {!tarefa.dispensada_cobertura && tarefa.status === 'PENDENTE' && (
                                   <Button size="sm" variant="ghost" className="gap-1" onClick={() => handleUpdateStatus(tarefa, 'EM_ANDAMENTO')} disabled={atualizarTarefa.isPending}>
                                     <PlayCircle className="h-4 w-4" /> Iniciar
                                   </Button>
                                 )}
-                                {(tarefa.status === 'PENDENTE' || tarefa.status === 'EM_ANDAMENTO') && (
+                                {!tarefa.dispensada_cobertura && (tarefa.status === 'PENDENTE' || tarefa.status === 'EM_ANDAMENTO') && (
                                   <Button size="sm" variant="ghost" className="gap-1" onClick={() => handleUpdateStatus(tarefa, 'CONCLUIDA')} disabled={atualizarTarefa.isPending}>
                                     <CheckCircle2 className="h-4 w-4" /> Concluir
                                   </Button>
@@ -280,4 +284,21 @@ export default function TarefasIRPage() {
       </Dialog>
     </SidebarLayout>
   );
+}
+
+function ResumoEncargosIR({ tarefa }: { tarefa: TarefaIR }) {
+  if (!tarefa.vencimento || tarefa.valor_ir == null) return null;
+  const e = encargosIR(tarefa.vencimento, Number(tarefa.valor_ir), tarefa.concluida_em ? new Date(tarefa.concluida_em) : new Date());
+  const ativa = tarefa.status !== 'CONCLUIDA' && !tarefa.dispensada_cobertura;
+  return <div className="text-xs space-y-1 min-w-[200px]">
+    <p>Total distribuído: {formatCurrency(Number(tarefa.total_distribuido || 0))}</p>
+    <p>IR (10% do total): <strong>{formatCurrency(Number(tarefa.valor_ir))}</strong></p>
+    <p>Vencimento: {formatDate(tarefa.vencimento)}</p>
+    {tarefa.dispensada_cobertura ? <p>Dispensada por cobertura da ata</p> : ativa && e.diasAtraso > 0 ? <>
+      <p className="text-destructive font-semibold">Em atraso: {e.diasAtraso} dia(s)</p>
+      <p>Multa: {formatCurrency(e.multa)} ({e.percentualMulta.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%, limitada a 20%) + Selic</p>
+      <p>Total sem Selic: {formatCurrency(e.totalSemSelic)}</p>
+    </> : null}
+    <p className="text-muted-foreground">Vencimento considera fins de semana e feriados nacionais fixos; confirme feriados locais. Selic não calculada.</p>
+  </div>;
 }

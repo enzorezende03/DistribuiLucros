@@ -15,6 +15,11 @@ export interface TarefaIR {
   observacao: string | null;
   created_at: string;
   concluida_em: string | null;
+  total_distribuido?: number | null;
+  valor_ir?: number | null;
+  vencimento?: string | null;
+  origem_cobertura_ata?: boolean;
+  dispensada_cobertura?: boolean;
   cliente?: { razao_social: string };
   socio?: { nome: string };
 }

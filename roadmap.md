@@ -6,3 +6,7 @@
 - [x] Test the calculations and verify the company's report in the app.
 - [x] Implementar recálculo por competência, marcação de IR não coberto e gatilhos, sem executar em clientes.
 - [x] Adicionar botão administrativo, aviso de divergência e testes isolados.
+
+- [x] Implementar cobertura integral automática e seleção manual por sócio e mês com auditoria e estorno, sem alterar clientes agora.
+- [x] Integrar tarefas de IR, vencimento, multa e resoluções de alertas.
+- [x] Testar seleção, saldo, estorno e tarefas em dados isolados.
