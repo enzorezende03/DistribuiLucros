@@ -5,6 +5,7 @@ import logo2m from '@/assets/logo-2m.png';
 import { formatCurrency, formatCNPJ, formatDate } from '@/lib/format';
 import type { MovimentacaoLucro } from '@/hooks/useMovimentacoesLucros';
 import { abatimentosMensais, projetarAta } from '@/lib/projecaoAta';
+import { consolidarExtrato } from '@/lib/extratoConsolidado';
 
 interface ExportParams {
   razaoSocial: string;
@@ -14,9 +15,6 @@ interface ExportParams {
   incluirProjecao?: boolean;
 }
 
-function getMovDate(mov: MovimentacaoLucro): string {
-  return mov.distribuicao?.data_distribuicao || mov.created_at;
-}
 
 export function computeProjecao(movimentacoes: MovimentacaoLucro[], saldoAtual: number) {
   const hoje = new Date();
@@ -122,7 +120,7 @@ export async function exportLucrosAcumuladosPDF(params: ExportParams) {
       doc.setFontSize(8);
       doc.setTextColor(120);
       doc.text(
-        `Base: ${projecao.mesesQtd} meses com abatimento líquido no ano, incluindo estornos. Corte: ${formatDate(projecao.corte.toISOString())}; ${projecao.mesesAteLimite} meses futuros. Saldo remanescente perde a isenção após dez/2028. Sem novas transferências.`,
+        `Base: ${projecao.mesesQtd} meses com abatimento líquido no ano. Corte: ${formatDate(projecao.corte.toISOString())}; ${projecao.mesesAteLimite} meses futuros. Saldo remanescente perde a isenção após dez/2028. Sem novas transferências.`,
         55,
         boxY + boxH - 8,
         { maxWidth: pageWidth - 110 }
@@ -144,8 +142,8 @@ export async function exportLucrosAcumuladosPDF(params: ExportParams) {
   }
 
   // Table
-  const rows = movimentacoes.map((mov) => [
-    formatDate(getMovDate(mov)),
+  const rows = consolidarExtrato(movimentacoes).map((mov) => [
+    mov.data ? formatDate(mov.data) : '—',
     mov.tipo === 'ENTRADA' ? 'Entrada' : 'Saída',
     mov.descricao,
     `${mov.tipo === 'ENTRADA' ? '+' : '-'}${formatCurrency(mov.valor)}`,
@@ -258,7 +256,7 @@ export async function exportLucrosAcumuladosExcel(params: ExportParams) {
       ws.getCell(`A${headerRow}`).font = { bold: true };
       ws.getCell(`C${headerRow}`).value = formatCurrency(projecao.saldoNoLimite);
       headerRow += 1;
-      ws.getCell(`A${headerRow}`).value = `Base: ${projecao.mesesQtd} meses com abatimento líquido no ano, incluindo estornos. Corte: ${formatDate(projecao.corte.toISOString())}; ${projecao.mesesAteLimite} meses futuros. Saldo remanescente perde a isenção após dez/2028. Sem novas transferências.`;
+      ws.getCell(`A${headerRow}`).value = `Base: ${projecao.mesesQtd} meses com abatimento líquido no ano. Corte: ${formatDate(projecao.corte.toISOString())}; ${projecao.mesesAteLimite} meses futuros. Saldo remanescente perde a isenção após dez/2028. Sem novas transferências.`;
       ws.getCell(`A${headerRow}`).font = { italic: true, color: { argb: 'FF666666' }, size: 9 };
       ws.mergeCells(`A${headerRow}:F${headerRow}`);
       headerRow += 1;
@@ -284,11 +282,10 @@ export async function exportLucrosAcumuladosExcel(params: ExportParams) {
     cell.border = { bottom: { style: 'thin' } };
   });
 
-  movimentacoes.forEach((mov, idx) => {
+  consolidarExtrato(movimentacoes).forEach((mov, idx) => {
     const rowNum = headerRow + 1 + idx;
-    const dateStr = getMovDate(mov);
     const signedValue = mov.tipo === 'ENTRADA' ? mov.valor : -mov.valor;
-    ws.getCell(rowNum, 1).value = formatDate(dateStr);
+    ws.getCell(rowNum, 1).value = mov.data ? formatDate(mov.data) : '—';
     ws.getCell(rowNum, 2).value = mov.tipo === 'ENTRADA' ? 'Entrada' : 'Saída';
     ws.getCell(rowNum, 3).value = mov.descricao;
     ws.getCell(rowNum, 4).value = signedValue;

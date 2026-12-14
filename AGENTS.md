@@ -11,3 +11,4 @@
 
 - Manual Ata selection is an admin-only, client-locked RPC validated against the resource pool and current excess; record reversals with reasons, synchronize idempotent IR tasks and refresh all report sources.
 - IR task fines are computed at display time from Brazilian calendar days after the stored business-day deadline, capped at the configured maximum; show Selic separately without inventing an interest rate.
+- Ata PDF/Excel exports show the consolidated statement (`consolidarExtrato`): one net line per competência plus initial balance and transfers; reversals stay only in the in-app ledger, and the final balance must equal the full ledger.
