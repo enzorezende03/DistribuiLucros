@@ -13,13 +13,15 @@ import { formatCurrency, formatDate } from '@/lib/format';
 import { ArrowDownCircle, ArrowUpCircle, Loader2, TrendingUp, FileText, FileDown, FileSpreadsheet } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { consolidarExtrato } from '@/lib/extratoConsolidado';
 import { exportLucrosAcumuladosPDF, exportLucrosAcumuladosExcel, computeProjecao } from '@/lib/exportLucrosAcumulados';
 
 export default function LucrosAcumuladosPage() {
   const navigate = useNavigate();
-  const { clienteId } = useAuth();
+  const { clienteId, isImpersonating } = useAuth();
   useAnaliseRefresh(clienteId);
   const { data: cliente, isLoading: loadingCliente } = useCliente(clienteId);
+  const [completo, setCompleto] = useState(false);
   const { data: movimentacoes, isLoading: loadingMov } = useMovimentacoesLucros(clienteId);
   const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null);
   const [incluirProjecao, setIncluirProjecao] = useState(true);
@@ -151,6 +153,11 @@ export default function LucrosAcumuladosPage() {
               <FileText className="h-5 w-5" />
               Extrato de Movimentações
             </CardTitle>
+            {isImpersonating && (
+              <Button variant="ghost" size="sm" className="self-start px-0 text-xs text-muted-foreground" onClick={() => setCompleto((v) => !v)}>
+                {completo ? 'Ver extrato resumido por mês' : 'Ver extrato completo (com estornos) – uso interno'}
+              </Button>
+            )}
           </CardHeader>
           <CardContent>
             {loadingMov ? (
@@ -171,16 +178,20 @@ export default function LucrosAcumuladosPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {movimentacoes.map((mov) => (
-                      <TableRow 
-                        key={mov.id}
+                    {(completo ? movimentacoes.map((mov) => ({
+                      key: mov.id,
+                      distribuicao_id: mov.distribuicao_id as string | null,
+                      data: mov.distribuicao_id ? (mov.distribuicao?.data_distribuicao || mov.created_at) : null,
+                      tipo: mov.tipo, descricao: mov.descricao, valor: Number(mov.valor),
+                      saldo_anterior: Number(mov.saldo_anterior), saldo_posterior: Number(mov.saldo_posterior),
+                    })) : consolidarExtrato(movimentacoes).map((l, i) => ({ ...l, key: `c${i}`, distribuicao_id: null as string | null }))).map((mov) => (
+                      <TableRow
+                        key={mov.key}
                         className={mov.distribuicao_id ? 'cursor-pointer hover:bg-muted/50' : ''}
                         onClick={() => mov.distribuicao_id && navigate(`/distribuicoes/editar/${mov.distribuicao_id}`)}
                       >
                         <TableCell className="whitespace-nowrap">
-                          {mov.distribuicao_id
-                            ? formatDate(mov.distribuicao?.data_distribuicao || mov.created_at)
-                            : <span className="text-muted-foreground">—</span>}
+                          {mov.data ? formatDate(mov.data) : <span className="text-muted-foreground">—</span>}
                         </TableCell>
                         <TableCell>
                           {mov.tipo === 'ENTRADA' ? (
